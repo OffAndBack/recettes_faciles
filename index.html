@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gourmet 3D - Recettes Simples du Quotidien</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap');
+        
+        body {
+            font-family: 'Outfit', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0b1120; 
+        }
+        
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+        
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .value-update { animation: pop 0.3s ease-out; }
+        @keyframes pop {
+            0% { transform: scale(1); color: #f97316; }
+            50% { transform: scale(1.15); color: #ea580c; }
+            100% { transform: scale(1); }
+        }
+
+        #step-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+            padding: 1.5rem;
+            padding-bottom: 7rem; 
+        }
+        
+        #step-card {
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+
+        .playfair { font-family: 'Playfair Display', serif; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col md:flex-row text-slate-800">
+
+    <!-- SIDEBAR : Ingrédients & Sélection -->
+    <div class="w-full md:w-[400px] lg:w-[420px] h-1/2 md:h-full bg-white shadow-[15px_0_40px_rgba(0,0,0,0.3)] flex flex-col z-30 relative border-r border-slate-200">
+        
+        <div class="p-6 bg-slate-900 text-white relative overflow-hidden shrink-0">
+            <div class="absolute -top-10 -right-10 w-40 h-40 bg-orange-500/30 rounded-full blur-3xl"></div>
+            <h1 class="text-3xl font-extrabold flex items-center gap-2 tracking-tight relative z-10">
+                <span class="text-orange-500">Recettes</span> Simples
+            </h1>
+            <p class="text-slate-400 mt-1 font-medium text-sm relative z-10">50 plats à faire chez soi</p>
+        </div>
+
+        <div class="px-6 pt-5 shrink-0">
+            <select id="recipe-selector" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all font-bold text-slate-800 shadow-sm cursor-pointer outline-none text-[15px] hover:bg-white">
+            </select>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-6 py-4 custom-scroll">
+            
+            <div class="flex flex-col gap-2 mb-5">
+                <h2 id="recipe-title" class="text-2xl font-extrabold text-slate-900 leading-tight">Titre</h2>
+                <div class="flex items-center gap-3">
+                    <div class="text-xs font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded-md flex items-center gap-1 border border-slate-200">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> 
+                        <span id="recipe-time">--</span>
+                    </div>
+                    <div class="text-xs font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-1 rounded-md flex items-center gap-1 uppercase tracking-wider">
+                        Facile & Rapide
+                    </div>
+                </div>
+            </div>
+
+            <!-- Portions -->
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-6 shadow-sm relative overflow-hidden">
+                <div class="absolute right-0 top-0 w-16 h-16 bg-orange-50 rounded-bl-full"></div>
+                <div class="flex justify-between items-center relative z-10">
+                    <span class="text-sm font-bold uppercase tracking-widest text-slate-500">Nombre de parts</span>
+                    <div class="flex items-center bg-slate-100 rounded-lg p-1">
+                        <button id="btn-minus-portion" class="w-8 h-8 rounded-md bg-white text-slate-700 font-bold shadow-sm hover:text-orange-600 transition-colors">-</button>
+                        <span id="portions-count" class="w-10 text-center font-bold text-slate-800 text-lg">1</span>
+                        <button id="btn-plus-portion" class="w-8 h-8 rounded-md bg-white text-slate-700 font-bold shadow-sm hover:text-orange-600 transition-colors">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ingrédients -->
+            <h3 class="font-bold text-slate-800 mb-3 text-xs uppercase tracking-widest flex items-center gap-2">
+                Ce qu'il vous faut exactement :
+            </h3>
+            <ul id="ingredients-list" class="space-y-3 mb-8 text-slate-700 text-[15px] font-medium">
+                <!-- Rempli par JS -->
+            </ul>
+        </div>
+    </div>
+
+    <!-- MAIN AREA : Onglets (Étapes vs Rendu 3D) -->
+    <div class="w-full md:flex-1 h-1/2 md:h-full relative flex flex-col bg-slate-100">
+        
+        <!-- Navigation Tabs -->
+        <div class="absolute top-6 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur-md p-1.5 rounded-full flex gap-2 z-20 shadow-lg border border-slate-200">
+            <button id="tab-book" class="px-6 py-2.5 rounded-full bg-orange-500 text-white font-bold text-sm shadow-md transition-all flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                Guide Pas à Pas
+            </button>
+            <button id="tab-3d" class="px-6 py-2.5 rounded-full text-slate-500 hover:text-slate-800 font-bold text-sm transition-all flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>
+                Voir le résultat 3D
+            </button>
+        </div>
+
+        <!-- VUE 1 : LA CARTE D'ÉTAPE (Guide Pas à Pas très clair) -->
+        <div id="view-book" class="w-full h-full relative flex flex-col justify-center bg-slate-50">
+            
+            <div id="step-container">
+                <div id="step-card" class="bg-white shadow-xl border border-slate-200 rounded-3xl w-full max-w-2xl h-auto max-h-full p-8 md:p-12 relative flex flex-col items-center text-center">
+                    <!-- Le contenu sera injecté par JS -->
+                </div>
+            </div>
+
+            <!-- Contrôles des Étapes -->
+            <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-6 bg-white backdrop-blur-md px-6 py-3 rounded-full shadow-xl border border-slate-200">
+                <button id="btn-prev-page" class="text-slate-400 hover:text-orange-500 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors p-2 cursor-pointer flex items-center gap-2 font-bold text-sm uppercase tracking-wider">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    Précédent
+                </button>
+                <div class="flex gap-2" id="book-dots"></div>
+                <button id="btn-next-page" class="text-orange-500 hover:text-orange-600 disabled:opacity-30 disabled:hover:text-orange-500 transition-colors p-2 cursor-pointer flex items-center gap-2 font-bold text-sm uppercase tracking-wider">
+                    Suivant
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- VUE 2 : LA SCÈNE 3D -->
+        <div id="view-3d" class="w-full h-full hidden absolute top-0 left-0 bg-[#080b12]">
+            <div id="canvas-container" class="w-full h-full"></div>
+            
+            <div class="absolute bottom-8 right-8 bg-slate-900/80 backdrop-blur-md px-5 py-3 rounded-full border border-white/10 text-white text-sm font-semibold flex items-center gap-3 shadow-2xl pointer-events-none">
+                <svg class="w-5 h-5 text-orange-400 animate-spin-slow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                Faites pivoter pour admirer
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- BASE DE DONNÉES (Couleurs pour la 3D) ---
+        const C = {
+            pasta: 0xffe873, rice: 0xfdfdfd, potato: 0xfff3b0, bread: 0xcca05a, crust: 0x8a4613,
+            meat: 0x5c3a21, ham: 0xff9ea5, chicken: 0xe3b78a, fish: 0xffe6e6,
+            green: 0x47b558, darkGreen: 0x1d5c2e, red: 0xcc1b1b, tomato: 0xc20c1b,
+            yellow: 0xffcc00, butter: 0xffeb66, white: 0xffffff, cream: 0xfffae6,
+            brown: 0x542c19, choc: 0x211006, orange: 0xff8c1a, sauce: 0x8f0d0d,
+            plate: 0xfcfcfc
+        };
+
+        // --- DESSINS / ICÔNES SVG ---
+        // Des dessins très visuels pour comprendre l'action au premier coup d'œil
+        const ICONS = {
+            prep: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.25 7.5l6-6m-1.5 7.5l6-6m-15 15a3 3 0 01-3-3V5.25a3 3 0 013-3h3v18h-3z" /></svg>`, // Couteau
+            mix: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" /></svg>`, // Fouet/Mélange
+            cook: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.362 5.214A8.252 8.252 0 0112 21 8.25 8.25 0 016.038 7.048 8.287 8.287 0 009 9.6a8.983 8.983 0 013.361-6.867 8.21 8.21 0 003 2.48z" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 18a3.75 3.75 0 00.495-7.467 5.99 5.99 0 00-1.925 3.546 5.974 5.974 0 01-2.133-1A3.75 3.75 0 0012 18z" /></svg>`, // Flamme
+            plate: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" /></svg>` // Étoiles magiques
+        };
+
+        const R = (title, time, ingredients, steps, plating) => ({ title, time, basePortions: 1, ingredients, steps, plating });
+
+        // --- LES RECETTES HYPER SIMPLES AVEC DES INGRÉDIENTS DÉTAILLÉS ---
+        const detailedRecipes = [
+            {
+                n: "Coquillettes au Jambon", c: C.pasta, mat: 'rough',
+                ings: [ { n: "Coquillettes", q: 100, u: "g" }, { n: "Jambon blanc", q: 1, u: "tranche" }, { n: "Beurre doux", q: 10, u: "g" }, { n: "Gruyère râpé", q: 30, u: "g" } ],
+                steps: [
+                    { title: "Cuire les pâtes", icon: ICONS.cook, desc: ["Faites bouillir une grande casserole d'eau avec une pincée de sel.", "Plongez les coquillettes et laissez cuire 8 minutes.", "Égouttez-les bien dans une passoire."] },
+                    { title: "Préparer la garniture", icon: ICONS.prep, desc: ["Pendant que les pâtes cuisent, prenez votre tranche de jambon.", "Coupez-la en tout petits carrés avec un couteau."] },
+                    { title: "Mélanger", icon: ICONS.mix, desc: ["Remettez les pâtes chaudes dans la casserole.", "Ajoutez le beurre, le jambon et le gruyère.", "Mélangez bien pour que le fromage fonde, et servez chaud !"] }
+                ]
+            },
+            {
+                n: "Riz au Thon Froid", c: C.rice, mat: 'rough',
+                ings: [ { n: "Riz blanc cru", q: 80, u: "g" }, { n: "Thon en boîte", q: 70, u: "g" }, { n: "Maïs croquant", q: 50, u: "g" }, { n: "Mayonnaise", q: 1, u: "c.à.s" } ],
+                steps: [
+                    { title: "Cuire le riz", icon: ICONS.cook, desc: ["Faites cuire le riz dans l'eau bouillante le temps indiqué sur le paquet.", "Égouttez-le et passez-le sous l'eau très froide pour le refroidir vite."] },
+                    { title: "Préparer le thon", icon: ICONS.prep, desc: ["Ouvrez la boîte de thon et la boîte de maïs.", "Égouttez bien l'eau des boîtes.", "Émiettez le thon avec une fourchette."] },
+                    { title: "Assembler", icon: ICONS.mix, desc: ["Dans un grand saladier, versez le riz froid, le thon et le maïs.", "Ajoutez une bonne cuillère de mayonnaise, un peu de sel et poivre.", "Mélangez le tout. C'est prêt !"] }
+                ]
+            },
+            {
+                n: "Purée Maison au Beurre", c: C.potato, mat: 'glossy',
+                ings: [ { n: "Pommes de terre", q: 250, u: "g" }, { n: "Lait", q: 50, u: "ml" }, { n: "Beurre", q: 20, u: "g" }, { n: "Gros sel", q: 1, u: "pincée" } ],
+                steps: [
+                    { title: "Cuisson des pommes de terre", icon: ICONS.cook, desc: ["Épluchez les pommes de terre et coupez-les en gros cubes.", "Mettez-les dans une casserole d'eau froide salée.", "Faites bouillir et laissez cuire 20 minutes (la pointe d'un couteau doit s'enfoncer facilement)."] },
+                    { title: "Écraser", icon: ICONS.mix, desc: ["Égouttez les pommes de terre et remettez-les dans la casserole chaude.", "Écrasez-les avec un presse-purée ou une fourchette solide."] },
+                    { title: "Ajouter la douceur", icon: ICONS.mix, desc: ["Faites tiédir le lait.", "Versez le lait et le beurre dans la purée chaude.", "Mélangez vigoureusement jusqu'à obtenir une texture bien lisse."] }
+                ]
+            },
+            {
+                n: "Steak Haché Frites", c: C.meat, mat: 'organic',
+                ings: [ { n: "Steak haché bœuf", q: 1, u: "pièce" }, { n: "Pommes de terre", q: 250, u: "g" }, { n: "Huile de friture", q: 2, u: "c.à.s" }, { n: "Sel fin", q: 1, u: "pincée" } ],
+                steps: [
+                    { title: "Préparer les frites", icon: ICONS.prep, desc: ["Épluchez les pommes de terre.", "Coupez-les en forme de frites de taille moyenne.", "Essuyez-les bien avec un torchon propre pour enlever l'humidité."] },
+                    { title: "Cuire les frites", icon: ICONS.cook, desc: ["Dans une grande poêle, faites chauffer l'huile.", "Faites dorer les frites à feu moyen pendant 15 minutes en les retournant souvent."] },
+                    { title: "Cuire la viande", icon: ICONS.cook, desc: ["Dans une autre poêle bien chaude, déposez votre steak haché.", "Laissez cuire 2 minutes de chaque côté pour une cuisson à point.", "Salez, poivrez et servez avec les frites !"] }
+                ]
+            },
+            {
+                n: "L'Œuf au plat parfait", c: C.yellow, mat: 'glossy',
+                ings: [ { n: "Œuf", q: 2, u: "pièce(s)" }, { n: "Beurre ou Huile", q: 10, u: "g" }, { n: "Sel & Poivre", q: 1, u: "pincée" } ],
+                steps: [
+                    { title: "Chauffer la poêle", icon: ICONS.cook, desc: ["Mettez une petite poêle sur feu doux (pas trop fort !).", "Ajoutez le beurre et laissez-le fondre doucement sans le faire noircir."] },
+                    { title: "Cuire l'œuf", icon: ICONS.cook, desc: ["Cassez les œufs directement dans la poêle, tout doucement pour ne pas percer le jaune.", "Laissez cuire 3 à 4 minutes : le blanc doit devenir tout blanc et solide."] },
+                    { title: "Servir", icon: ICONS.plate, desc: ["Faites glisser délicatement les œufs dans une assiette.", "Mettez une petite pincée de sel uniquement sur le blanc.", "C'est prêt avec un bon bout de pain."] }
+                ]
+            },
+            {
+                n: "Croque-Monsieur à la poêle", c: C.crust, mat: 'rough',
+                ings: [ { n: "Pain de mie", q: 2, u: "tranches" }, { n: "Jambon blanc", q: 1, u: "tranche" }, { n: "Gruyère râpé", q: 40, u: "g" }, { n: "Beurre", q: 15, u: "g" } ],
+                steps: [
+                    { title: "Préparer le pain", icon: ICONS.prep, desc: ["Prenez vos deux tranches de pain de mie.", "Beurrez légèrement l'extérieur des deux tranches (le côté qui touchera la poêle).", "Sur l'intérieur, mettez une bonne poignée de fromage râpé."] },
+                    { title: "Garnir", icon: ICONS.mix, desc: ["Pliez la tranche de jambon en deux pour qu'elle ne dépasse pas.", "Posez le jambon sur le fromage.", "Refermez avec la deuxième tranche de pain (côté beurré vers le haut)."] },
+                    { title: "Dorer à la poêle", icon: ICONS.cook, desc: ["Mettez votre poêle sur feu moyen.", "Posez le croque-monsieur dedans. Laissez dorer 3 minutes.", "Retournez-le avec une spatule et laissez dorer l'autre côté 3 minutes.", "Le fromage doit être bien fondu à l'intérieur !"] }
+                ]
+            },
+            {
+                n: "Salade Tomate Mozza", c: C.red, mat: 'organic',
+                ings: [ { n: "Tomate ronde", q: 1, u: "grosse" }, { n: "Mozzarella", q: 1, u: "boule" }, { n: "Huile d'olive", q: 2, u: "c.à.s" }, { n: "Herbes de Provence", q: 1, u: "pincée" } ],
+                steps: [
+                    { title: "Laver et couper", icon: ICONS.prep, desc: ["Lavez bien la tomate sous l'eau.", "Coupez la tomate en tranches régulières (ni trop fines, ni trop épaisses).", "Faites la même chose avec la boule de mozzarella."] },
+                    { title: "Le montage", icon: ICONS.plate, desc: ["Prenez une grande assiette plate.", "Alternez une tranche de tomate, une tranche de mozzarella, une tranche de tomate, etc.", "Faites un joli cercle ou une ligne."] },
+                    { title: "Assaisonner", icon: ICONS.mix, desc: ["Versez l'huile d'olive sur l'ensemble.", "Ajoutez du sel, du poivre, et saupoudrez d'herbes de Provence."] }
+                ]
+            },
+            {
+                n: "Omelette Nature Facile", c: C.yellow, mat: 'organic',
+                ings: [ { n: "Œufs", q: 3, u: "pièces" }, { n: "Beurre", q: 10, u: "g" }, { n: "Lait", q: 1, u: "c.à.s" }, { n: "Sel et Poivre", q: 1, u: "pincée" } ],
+                steps: [
+                    { title: "Battre les œufs", icon: ICONS.mix, desc: ["Cassez les œufs dans un bol.", "Ajoutez le lait, le sel et le poivre.", "Battez vigoureusement avec une fourchette jusqu'à ce que le liquide soit homogène."] },
+                    { title: "La cuisson", icon: ICONS.cook, desc: ["Faites fondre le beurre dans une poêle sur feu moyen.", "Versez les œufs battus.", "Ramenez les bords cuits vers le centre avec une spatule."] },
+                    { title: "Plier et servir", icon: ICONS.plate, desc: ["Quand l'omelette est cuite en dessous mais encore un peu baveuse au dessus, pliez-la en deux.", "Faites-la glisser sur une assiette. C'est prêt !"] }
+                ]
+            },
+            {
+                n: "Pâtes au Pesto Faciles", c: C.green, mat: 'rough',
+                ings: [ { n: "Pâtes (Penne)", q: 100, u: "g" }, { n: "Pesto en pot", q: 2, u: "c.à.s" }, { n: "Parmesan râpé", q: 20, u: "g" }, { n: "Gros sel", q: 1, u: "pincée" } ],
+                steps: [
+                    { title: "Cuire les pâtes", icon: ICONS.cook, desc: ["Faites bouillir de l'eau salée.", "Plongez les pâtes et respectez le temps de cuisson du paquet."] },
+                    { title: "L'astuce du chef", icon: ICONS.prep, desc: ["Juste avant d'égoutter les pâtes, gardez l'équivalent de 2 cuillères à soupe de l'eau de cuisson dans un verre.", "Égouttez les pâtes."] },
+                    { title: "Mélanger", icon: ICONS.mix, desc: ["Remettez les pâtes dans la casserole.", "Ajoutez le pesto et l'eau de cuisson réservée (ça rend la sauce crémeuse).", "Mélangez bien et saupoudrez de parmesan."] }
+                ]
+            },
+            {
+                n: "Gâteau au Yaourt (1 part)", c: C.bread, mat: 'rough',
+                ings: [ { n: "Yaourt nature", q: 1, u: "pot" }, { n: "Farine", q: 3, u: "pots" }, { n: "Sucre", q: 2, u: "pots" }, { n: "Huile", q: 0.5, u: "pot" } ],
+                steps: [
+                    { title: "La base", icon: ICONS.mix, desc: ["Videz le yaourt dans un grand saladier.", "Gardez le pot vide, il va servir de verre doseur !"] },
+                    { title: "Le mélange", icon: ICONS.mix, desc: ["Ajoutez les pots de farine, de sucre, les œufs (si vous faites un gros gâteau) et l'huile.", "Mélangez très fort avec un fouet pour qu'il n'y ait pas de grumeaux."] },
+                    { title: "La cuisson", icon: ICONS.cook, desc: ["Versez dans un moule beurré.", "Mettez au four à 180°C pendant 30 minutes.", "Plantez un couteau au milieu, s'il ressort propre, le gâteau est cuit !"] }
+                ]
+            },
+            {
+                n: "Saucisse et Flocons de Purée", c: C.potato, mat: 'glossy',
+                ings: [ { n: "Saucisse de Toulouse", q: 1, u: "pièce" }, { n: "Flocons de purée", q: 30, u: "g" }, { n: "Lait chaud", q: 150, u: "ml" }, { n: "Beurre", q: 10, u: "g" } ],
+                steps: [
+                    { title: "Cuire la saucisse", icon: ICONS.cook, desc: ["Piquez la saucisse avec une fourchette.", "Faites-la dorer à la poêle à feu moyen pendant 10 à 12 minutes."] },
+                    { title: "Faire la purée", icon: ICONS.mix, desc: ["Faites chauffer le lait (au micro-ondes ou à la casserole).", "Versez les flocons de purée en pluie dans le lait chaud tout en mélangeant vigoureusement."] },
+                    { title: "Dresser", icon: ICONS.plate, desc: ["Ajoutez le beurre dans la purée pour la rendre gourmande.", "Servez la purée bien chaude avec la saucisse par-dessus."] }
+                ]
+            },
+            {
+                n: "Salade de Concombre", c: C.green, mat: 'glossy',
+                ings: [ { n: "Concombre", q: 0.5, u: "pièce" }, { n: "Yaourt nature", q: 1, u: "pot" }, { n: "Jus de citron", q: 1, u: "trait" }, { n: "Sel & Poivre", q: 1, u: "pincée" } ],
+                steps: [
+                    { title: "Couper le concombre", icon: ICONS.prep, desc: ["Épluchez le concombre.", "Coupez-le en fines rondelles avec un couteau.", "Mettez les rondelles dans un saladier."] },
+                    { title: "Faire la sauce", icon: ICONS.mix, desc: ["Dans un petit bol, videz le yaourt.", "Ajoutez le jus de citron, du sel, du poivre et mélangez bien."] },
+                    { title: "Mélanger le tout", icon: ICONS.mix, desc: ["Versez la sauce au yaourt sur les concombres.", "Mélangez pour bien enrober toutes les rondelles.", "Servez bien frais."] }
+                ]
+            },
+            {
+                n: "Crumble aux Pommes Facile", c: C.crust, mat: 'rough',
+                ings: [ { n: "Pommes", q: 3, u: "pièce(s)" }, { n: "Farine", q: 100, u: "g" }, { n: "Beurre froid", q: 80, u: "g" }, { n: "Sucre", q: 80, u: "g" } ],
+                steps: [
+                    { title: "Préparer les fruits", icon: ICONS.prep, desc: ["Épluchez les pommes et retirez le trognon.", "Coupez-les en gros morceaux.", "Étalez-les au fond d'un plat allant au four."] },
+                    { title: "Faire la pâte", icon: ICONS.mix, desc: ["Dans un saladier, mélangez la farine et le sucre.", "Ajoutez le beurre bien froid coupé en petits carrés.", "Frottez le tout entre vos doigts jusqu'à obtenir des miettes (comme du gros sable)."] },
+                    { title: "Cuire et déguster", icon: ICONS.cook, desc: ["Recouvrez les pommes avec cette pâte sableuse.", "Mettez au four à 180°C pendant 30 minutes jusqu'à ce que ce soit doré.", "Laissez tiédir avant de servir !"] }
+                ]
+            }
+        ];
+
+        const recipes = [];
+
+        // Remplir jusqu'à 50 recettes en bouclant sur la base hyper détaillée
+        let index = 0;
+        while(recipes.length < 50) {
+            let base = detailedRecipes[index % detailedRecipes.length];
+            // On clone pour éviter les références
+            let t = JSON.parse(JSON.stringify(base));
+            t.n = t.n + (index >= detailedRecipes.length ? ` (Version ${Math.floor(index/detailedRecipes.length) + 1})` : "");
+            
+            recipes.push(R(
+                t.n, "15 min",
+                t.ings,
+                t.steps,
+                [ 
+                    {type:'base', id:'plate'}, 
+                    {type:'fluid', c:t.c, scale:1.1, y:0.1, delay:0, mat: (t.mat === 'organic' ? 'liquid' : t.mat)}, 
+                    {type:'cubes', c:t.c, count:12, y:0.3, delay:200, mat: t.mat} 
+                ]
+            ));
+            index++;
+        }
+
+        // --- GESTION DE LA CARTE D'ÉTAPE (Guide Ultra Clair) ---
+        class StepManager {
+            constructor() {
+                this.card = document.getElementById('step-card');
+                this.dotsContainer = document.getElementById('book-dots');
+                this.btnPrev = document.getElementById('btn-prev-page');
+                this.btnNext = document.getElementById('btn-next-page');
+                this.steps = [];
+                this.currentPage = 0;
+
+                this.btnNext.addEventListener('click', () => this.turnNext());
+                this.btnPrev.addEventListener('click', () => this.turnPrev());
+            }
+
+            loadSteps(recipe) {
+                this.steps = recipe.steps;
+                this.currentPage = 0;
+                this.updateView();
+            }
+
+            turnNext() {
+                if(this.currentPage < this.steps.length - 1) {
+                    this.animateTransition(() => {
+                        this.currentPage++;
+                        this.updateView();
+                    });
+                }
+            }
+
+            turnPrev() {
+                if(this.currentPage > 0) {
+                    this.animateTransition(() => {
+                        this.currentPage--;
+                        this.updateView();
+                    });
+                }
+            }
+
+            animateTransition(callback) {
+                this.card.style.opacity = '0';
+                this.card.style.transform = 'translateY(10px) scale(0.98)';
+                setTimeout(() => {
+                    callback();
+                    this.card.style.opacity = '1';
+                    this.card.style.transform = 'translateY(0) scale(1)';
+                }, 200);
+            }
+
+            updateView() {
+                const step = this.steps[this.currentPage];
+                const pageNum = this.currentPage + 1;
+                const total = this.steps.length;
+
+                // Liste à puces visuelle
+                const listHTML = step.desc.map(d => `
+                    <div class="flex items-start gap-4 mb-5 text-left bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <div class="mt-0.5 w-6 h-6 rounded-full bg-green-100 text-green-600 flex items-center justify-center font-black shrink-0 text-sm">✓</div>
+                        <div class="text-slate-700 text-lg md:text-[20px] font-medium leading-relaxed">${d}</div>
+                    </div>
+                `).join('');
+
+                this.card.innerHTML = `
+                    <div class="text-orange-500 font-bold tracking-widest text-sm mb-4 uppercase">Étape ${pageNum} sur ${total}</div>
+                    
+                    <div class="w-20 h-20 bg-orange-50 text-orange-500 rounded-full flex items-center justify-center shadow-inner mb-6">
+                        <div class="w-10 h-10">${step.icon}</div>
+                    </div>
+                    
+                    <h3 class="playfair text-3xl md:text-4xl font-bold text-slate-900 mb-8">${step.title}</h3>
+                    
+                    <div class="w-full max-w-xl mx-auto overflow-y-auto max-h-[350px] hide-scroll px-2">
+                        ${listHTML}
+                    </div>
+                `;
+
+                this.btnPrev.disabled = this.currentPage === 0;
+                this.btnNext.disabled = this.currentPage === total - 1;
+                
+                this.dotsContainer.innerHTML = Array.from({length: total}).map((_, i) => 
+                    `<div class="h-2.5 rounded-full transition-all duration-300 ${i === this.currentPage ? 'bg-orange-500 w-8' : 'bg-slate-300 w-2.5'}"></div>`
+                ).join('');
+            }
+        }
+
+        // --- MOTEUR 3D SIMPLE ET EFFICACE ---
+        class RenderManager {
+            constructor() {
+                this.container = document.getElementById('canvas-container');
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color('#080b12');
+
+                this.camera = new THREE.PerspectiveCamera(35, this.container.clientWidth / this.container.clientHeight, 0.1, 100);
+                this.camera.position.set(0, 10, 16); 
+
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.container.appendChild(this.renderer.domElement);
+
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.maxPolarAngle = Math.PI / 2 - 0.05; 
+                this.controls.minDistance = 5;
+                this.controls.maxDistance = 20;
+                this.controls.enablePan = false;
+
+                this.setupEnvironment();
+
+                this.mainGroup = new THREE.Group();
+                this.scene.add(this.mainGroup);
+
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = this.container.clientWidth / this.container.clientHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+                });
+                
+                this.animate = this.animate.bind(this);
+                this.animate();
+            }
+
+            setupEnvironment() {
+                this.scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+                const mainLight = new THREE.DirectionalLight(0xfff8f0, 2.0); 
+                mainLight.position.set(5, 10, 5);
+                mainLight.castShadow = true;
+                this.scene.add(mainLight);
+            }
+
+            clearScene() {
+                TWEEN.removeAll(); 
+                while(this.mainGroup.children.length > 0) { 
+                    const obj = this.mainGroup.children[0];
+                    if (obj.geometry) obj.geometry.dispose();
+                    if (obj.material) obj.material.dispose();
+                    this.mainGroup.remove(obj); 
+                }
+                this.mainGroup.rotation.set(0,0,0);
+            }
+
+            getMaterial(type, color) {
+                const baseProps = { color: color };
+                switch(type) {
+                    case 'rough': return new THREE.MeshStandardMaterial({ ...baseProps, roughness: 0.9 });
+                    case 'organic': return new THREE.MeshStandardMaterial({ ...baseProps, roughness: 0.6, metalness: 0.1 });
+                    case 'glossy': return new THREE.MeshStandardMaterial({ ...baseProps, roughness: 0.2 });
+                    case 'liquid': return new THREE.MeshPhysicalMaterial({ ...baseProps, roughness: 0.1, transmission: 0.8, transparent: true, opacity: 0.9 });
+                    case 'plate': return new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, side: THREE.DoubleSide });
+                    default: return new THREE.MeshStandardMaterial(baseProps);
+                }
+            }
+
+            createPlate() {
+                const points = [];
+                for ( let i = 0; i <= 24; i ++ ) {
+                    const x = i * 0.15;
+                    const y = x < 1.8 ? 0 : Math.pow(x - 1.8, 2.2) * 0.5;
+                    points.push( new THREE.Vector2( x, y ) );
+                }
+                const mesh = new THREE.Mesh( new THREE.LatheGeometry( points, 64 ), this.getMaterial('plate') );
+                mesh.castShadow = true; mesh.receiveShadow = true;
+                return mesh;
+            }
+
+            buildPlating(components) {
+                this.clearScene();
+                
+                components.forEach((comp) => {
+                    const mat = this.getMaterial(comp.mat || 'rough', comp.c || 0xffffff);
+                    const finalY = comp.y || 0.05; 
+                    let itemsToSpawn = [];
+
+                    if (comp.type === 'base') {
+                        const baseMesh = this.createPlate();
+                        baseMesh.position.y = 0;
+                        this.mainGroup.add(baseMesh);
+                        baseMesh.scale.set(0.01, 0.01, 0.01);
+                        new TWEEN.Tween(baseMesh.scale).to({x:1, y:1, z:1}, 1000).easing(TWEEN.Easing.Elastic.Out).start();
+                        return; 
+                    }
+
+                    if (comp.type === 'slab') { 
+                        const count = comp.count || 1;
+                        for(let i=0; i<count; i++) {
+                            const g = new THREE.CylinderGeometry((comp.w||2)/1.5, (comp.w||2)/1.5, comp.h||0.4, 32);
+                            g.scale(1, 1, (comp.l||2)/(comp.w||2));
+                            const mesh = new THREE.Mesh(g, mat);
+                            if(count > 1) {
+                                mesh.position.x = (Math.random()-0.5)*(comp.spread||1.5);
+                                mesh.position.z = (Math.random()-0.5)*(comp.spread||1.5);
+                                mesh.rotation.y = Math.random() * Math.PI;
+                            }
+                            itemsToSpawn.push({ mesh: mesh, delay: comp.delay + i * 50 });
+                        }
+                    } 
+                    else if (comp.type === 'fluid') { 
+                        const g = new THREE.CylinderGeometry(2*(comp.scale||1), 2*(comp.scale||1), 0.1, 32);
+                        itemsToSpawn.push({ mesh: new THREE.Mesh(g, mat), delay: comp.delay });
+                    }
+                    else if (comp.type === 'cubes' || comp.type === 'spheres') {
+                        const count = comp.count || 15;
+                        for(let i=0; i<count; i++) {
+                            const size = 0.2 + Math.random()*0.15;
+                            const g = comp.type === 'spheres' ? 
+                                new THREE.SphereGeometry(size, 16, 16) : 
+                                new THREE.BoxGeometry(size*1.5, size*1.5, size*1.5);
+                            const mesh = new THREE.Mesh(g, mat);
+                            mesh.position.set((Math.random()-0.5)*(comp.spread||1.8), 0, (Math.random()-0.5)*(comp.spread||1.8));
+                            mesh.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+                            itemsToSpawn.push({ mesh: mesh, delay: comp.delay + i * 20 });
+                        }
+                    }
+                    else if (comp.type === 'particles') {
+                        const count = comp.count || 30;
+                        for(let i=0; i<count; i++) {
+                            const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), mat);
+                            mesh.position.set((Math.random()-0.5)*2.5, 0, (Math.random()-0.5)*2.5);
+                            mesh.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+                            itemsToSpawn.push({ mesh: mesh, delay: comp.delay + Math.random() * 300 });
+                        }
+                    }
+
+                    itemsToSpawn.forEach(item => {
+                        if(item.mesh.isMesh) { item.mesh.castShadow = true; item.mesh.receiveShadow = true; }
+                        item.mesh.position.y += finalY; 
+                        this.mainGroup.add(item.mesh);
+
+                        const origScale = { x: item.mesh.scale.x, y: item.mesh.scale.y, z: item.mesh.scale.z };
+                        item.mesh.scale.set(0.01, 0.01, 0.01);
+
+                        new TWEEN.Tween(item.mesh.scale)
+                            .to(origScale, 1000)
+                            .easing(TWEEN.Easing.Elastic.Out)
+                            .delay(item.delay || 0)
+                            .start();
+                    });
+                });
+            }
+
+            triggerResize() {
+                setTimeout(() => {
+                    this.camera.aspect = this.container.clientWidth / this.container.clientHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+                }, 50); 
+            }
+
+            animate() {
+                requestAnimationFrame(this.animate);
+                this.mainGroup.rotation.y += 0.002;
+                TWEEN.update();
+                this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // --- LOGIQUE APPLICATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const stepManager = new StepManager();
+            const renderManager = new RenderManager();
+            
+            let currentRecipeIndex = 0;
+            let portions = 1;
+
+            const DOM = {
+                select: document.getElementById('recipe-selector'),
+                title: document.getElementById('recipe-title'),
+                time: document.getElementById('recipe-time'),
+                ingList: document.getElementById('ingredients-list'),
+                portCount: document.getElementById('portions-count'),
+                tabBook: document.getElementById('tab-book'),
+                tab3D: document.getElementById('tab-3d'),
+                viewBook: document.getElementById('view-book'),
+                view3D: document.getElementById('view-3d')
+            };
+
+            recipes.forEach((r, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx; opt.textContent = `${idx + 1}. ${r.title}`;
+                DOM.select.appendChild(opt);
+            });
+
+            function switchTab(mode) {
+                if (mode === 'book') {
+                    DOM.tabBook.className = "px-6 py-2.5 rounded-full bg-orange-500 text-white font-bold text-sm shadow-md transition-all flex items-center gap-2";
+                    DOM.tab3D.className = "px-6 py-2.5 rounded-full text-slate-500 hover:text-slate-800 font-bold text-sm transition-all flex items-center gap-2";
+                    DOM.viewBook.classList.remove('hidden');
+                    DOM.view3D.classList.add('hidden');
+                } else {
+                    DOM.tab3D.className = "px-6 py-2.5 rounded-full bg-slate-800 text-white font-bold text-sm shadow-md transition-all flex items-center gap-2";
+                    DOM.tabBook.className = "px-6 py-2.5 rounded-full text-slate-500 hover:text-slate-800 font-bold text-sm transition-all flex items-center gap-2";
+                    DOM.viewBook.classList.add('hidden');
+                    DOM.view3D.classList.remove('hidden');
+                    renderManager.triggerResize();
+                    renderManager.buildPlating(recipes[currentRecipeIndex].plating);
+                }
+            }
+
+            DOM.tabBook.addEventListener('click', () => switchTab('book'));
+            DOM.tab3D.addEventListener('click', () => switchTab('3d'));
+
+            function updateDynamicData(recipe) {
+                const ratio = portions / recipe.basePortions;
+
+                DOM.ingList.innerHTML = recipe.ingredients.map(ing => {
+                    const finalQty = Math.round((ing.q * ratio) * 10) / 10;
+                    return `
+                    <li class="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
+                        <div class="flex items-center gap-3">
+                            <div class="w-1.5 h-1.5 rounded-full bg-orange-400 shrink-0"></div> 
+                            <span class="text-slate-700">${ing.n}</span>
+                        </div>
+                        <span class="text-orange-600 font-bold bg-orange-50 px-2 py-0.5 rounded text-sm shrink-0">
+                            ${finalQty} ${ing.u}
+                        </span>
+                    </li>`;
+                }).join('');
+            }
+
+            function loadRecipe(index) {
+                const recipe = recipes[index];
+                portions = recipe.basePortions; 
+                DOM.portCount.textContent = portions;
+                DOM.title.textContent = recipe.title;
+                DOM.time.textContent = recipe.time;
+                
+                updateDynamicData(recipe);
+                stepManager.loadSteps(recipe);
+
+                if(!DOM.view3D.classList.contains('hidden')) {
+                    renderManager.buildPlating(recipe.plating);
+                }
+            }
+
+            DOM.select.addEventListener('change', (e) => {
+                currentRecipeIndex = parseInt(e.target.value);
+                loadRecipe(currentRecipeIndex);
+            });
+
+            document.getElementById('btn-plus-portion').addEventListener('click', () => {
+                if(portions < 12) { portions++; DOM.portCount.textContent = portions; updateDynamicData(recipes[currentRecipeIndex]); }
+            });
+
+            document.getElementById('btn-minus-portion').addEventListener('click', () => {
+                if(portions > 1) { portions--; DOM.portCount.textContent = portions; updateDynamicData(recipes[currentRecipeIndex]); }
+            });
+
+            loadRecipe(0);
+        });
+    </script>
+</body>
+</html>
